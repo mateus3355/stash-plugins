@@ -86,22 +86,12 @@ function main() {
   setTimeout(async () => {
     if (window.location.pathname.startsWith("/scenes/")) {
       const sceneId = window.location.pathname.split("/scenes/")[1]?.split("/")[0];
-      const rootApollo = window.__APOLLO_CLIENT__.cache.data.data.ROOT_QUERY
-
-      const forbiddenConfig = {
-          // export root config
-          root: rootApollo,
-          // plugin settings dictionary
-          pluginSettings: rootApollo.configuration.plugins,
-          // get plugin settings
-          getPluginSetting: (pluginName, settingName, fallback) => rootApollo.configuration.plugins?.[pluginName]?.[settingName] ?? fallback,
-          // graphQL apikey
-          gqlKey: rootApollo.configuration.general.apiKey
-      }
-
+      // Read the plugin setting via GraphQL. (Reading Apollo's internal cache via
+      // window.__APOLLO_CLIENT__ broke: ROOT_QUERY is not populated on current Stash.)
+      const cfgRes = await callGQL({ query: `{ configuration { plugins(include: ["stashZoom"]) } }` });
+      const jsonToParse = cfgRes?.data?.configuration?.plugins?.stashZoom?.persistent ?? "{}";
 
       const root = document.documentElement;
-      const jsonToParse = forbiddenConfig.getPluginSetting("stashZoom", "persistent", "{}");
       let parsedJson = null;
       try { parsedJson = JSON.parse(jsonToParse) } catch (e) { }
 
