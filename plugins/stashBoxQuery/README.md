@@ -1,16 +1,27 @@
 # StashDB Query Tool
 
-Adds a button to the Stash toolbar (next to Stats/Settings/Help) that opens a
-standalone GraphQL query tool for browsing/searching any stash-box instance
-(StashDB, PMVStash, FansDB, ...).
+Adds a button to the Stash toolbar, next to Stats/Settings/Help. It opens a standalone GraphQL
+query tool for browsing and searching any stash-box instance (StashDB, PMVStash, FansDB, ...).
 
-The tool lets you pick from the stash-box endpoints already configured in
-this Stash instance (Settings > Metadata Providers > Stash-box Endpoints) -
-their URL and API key are loaded automatically. You can still enter a
-different endpoint/API key manually if needed.
+## Requirements
+- None. To pick endpoints automatically, configure them in
+  Settings → Metadata Providers → Stash-box Endpoints.
 
-## Files
+## Installation
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "StashDB Query Tool".
 
-- `stashBoxQuery.js` - patches the main nav bar to add the toolbar button.
-- `stashdb-query-tool.html` - the query tool itself, served as a plugin asset
-  at `/plugin/stashBoxQuery/assets/stashdb-query-tool.html`.
+## Usage
+Click the database icon in the toolbar. The tool opens in a new tab.
+- Pick one of the stash-box endpoints configured in this Stash instance. Its URL and API key
+  are loaded from Stash.
+- Or choose "Manual / Custom" and enter an endpoint and API key yourself.
+  These are remembered in the browser's `localStorage`.
+
+Files:
+- `stashBoxQuery.js`: adds the toolbar button (`MainNavBar.UtilityItems` patch).
+- `stashdb-query-tool.html`: the tool itself, served as a plugin asset at
+  `<stash>/plugin/stashBoxQuery/assets/stashdb-query-tool.html`.
+
+## Settings
+None.

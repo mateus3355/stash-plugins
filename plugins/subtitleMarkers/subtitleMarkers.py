@@ -1,10 +1,17 @@
-import sys
+try:  # PythonDepManager (CommunityScripts) if importable, else Stash's Python env
+    from PythonDepManager import ensure_import
+
+    ensure_import("stashapi:stashapp-tools>=0.2.58")
+except ImportError:
+    pass
+
 import json
 import os
 import re
+import sys
 
-import log
-from stash_interface import StashInterface
+import stashapi.log as log
+from stashapi.stashapp import StashInterface
 
 # How close two matches (in seconds) need to be, at the same scene and tag,
 # to be treated as the same spoken line split across subtitle cues rather
@@ -260,6 +267,81 @@ def _describe_roots(roots):
     return roots[0] if len(roots) == 1 else f"{len(roots)} libraries ({', '.join(roots)})"
 
 
+# ----------------------------------------------------------------------
+# Stash GraphQL (queries stashapi has no helper for)
+# ----------------------------------------------------------------------
+
+
+def library_paths(stash):
+    """Every configured library path that holds videos (excludeVideo libraries are
+    skipped - they can't have scenes, so no subtitle in them could match one)."""
+    data = stash.call_GQL("query { configuration { general { stashes { path excludeVideo } } } }")
+    stashes = ((data.get("configuration") or {}).get("general") or {}).get("stashes") or []
+    return [st["path"] for st in stashes if st.get("path") and not st.get("excludeVideo")]
+
+
+def find_scene_by_path_prefix(stash, prefix_regex):
+    """Finds the single scene whose (sole) file path matches prefix_regex, along
+    with its existing scene markers (for dedup). Returns None if there's no match."""
+    query = """
+query FindSceneByPathPrefix($regex: String!) {
+  findScenes(scene_filter: { path: { modifier: MATCHES_REGEX, value: $regex } }) {
+    count
+    scenes {
+      id
+      title
+      scene_markers { id seconds primary_tag { id } }
+    }
+  }
+}"""
+    data = stash.call_GQL(query, {"regex": prefix_regex})
+    scenes = (data.get("findScenes") or {}).get("scenes", [])
+    return scenes[0] if scenes else None
+
+
+def create_marker(stash, scene_id, seconds, title, primary_tag_id):
+    query = """
+mutation SceneMarkerCreate($input: SceneMarkerCreateInput!) {
+  sceneMarkerCreate(input: $input) { id }
+}"""
+    data = stash.call_GQL(
+        query,
+        {
+            "input": {
+                "scene_id": scene_id,
+                "seconds": seconds,
+                "title": title,
+                "primary_tag_id": primary_tag_id,
+            }
+        },
+    )
+    return data.get("sceneMarkerCreate")
+
+
+def generate_marker_previews(stash, marker_ids):
+    """Queues preview generation for the given markers - the video preview (markers),
+    the static thumbnail the marker card shows (markerScreenshots), and the animated
+    hover preview (markerImagePreviews). Without markerScreenshots, the card's image
+    is left showing as pending indefinitely - markers alone only covers the video clip.
+    Returns the generate job's id."""
+    query = """
+mutation SubtitleMarkersGeneratePreviews($input: GenerateMetadataInput!) {
+  metadataGenerate(input: $input)
+}"""
+    data = stash.call_GQL(
+        query,
+        {
+            "input": {
+                "markers": True,
+                "markerScreenshots": True,
+                "markerImagePreviews": True,
+                "markerIDs": marker_ids,
+            }
+        },
+    )
+    return data.get("metadataGenerate")
+
+
 def run(path, search, tag_id, title, stash, whole_word=False):
     """Searches, and creates a scene marker for every match (see module docstring-style
     comments on the dedup/tag/title behaviour throughout). Returns {"error": "..."} for
@@ -310,7 +392,7 @@ def run(path, search, tag_id, title, stash, whole_word=False):
             if prefix in scene_cache:
                 scene = scene_cache[prefix]
             else:
-                scene = stash.find_scene_by_path_prefix(path_prefix_regex(prefix))
+                scene = find_scene_by_path_prefix(stash, path_prefix_regex(prefix))
                 scene_cache[prefix] = scene
             if scene:
                 break
@@ -334,7 +416,7 @@ def run(path, search, tag_id, title, stash, whole_word=False):
                 skipped_dup += 1
                 continue
 
-            result = stash.create_marker(scene_id, start, marker_title, tag_id)
+            result = create_marker(stash, scene_id, start, marker_title, tag_id)
             if result:
                 existing.append(start)
                 created += 1
@@ -352,7 +434,7 @@ def run(path, search, tag_id, title, stash, whole_word=False):
 
     generate_job_id = None
     if created_marker_ids:
-        generate_job_id = stash.generate_marker_previews(created_marker_ids)
+        generate_job_id = generate_marker_previews(stash, created_marker_ids)
         log.info(f"Queued marker preview generation for {len(created_marker_ids)} marker(s) (job {generate_job_id})")
 
     return {
@@ -411,7 +493,7 @@ def search(path, search, stash, whole_word=False):
             if prefix in scene_cache:
                 scene = scene_cache[prefix]
             else:
-                scene = stash.find_scene_by_path_prefix(path_prefix_regex(prefix))
+                scene = find_scene_by_path_prefix(stash, path_prefix_regex(prefix))
                 scene_cache[prefix] = scene
             if scene:
                 break
@@ -461,7 +543,7 @@ def _truthy_arg(value):
 
 def main():
     json_input = json.loads(sys.stdin.read())
-    args = json_input.get("args", {})
+    args = json_input.get("args") or {}
     stash = StashInterface(json_input["server_connection"])
 
     path = args.get("path", "")
@@ -473,11 +555,10 @@ def main():
     # subtitles only ever belong to scenes), read from the server itself rather than
     # trusted from the UI, so it always matches the current configuration.
     if _truthy_arg(args.get("allLibraries", False)):
-        path = stash.library_paths()
+        path = library_paths(stash)
         if not path:
             log.error("No video library paths are configured in Stash.")
-            print(json.dumps({"error": "no libraries configured"}))
-            return
+            log.exit(err="no libraries configured")
 
     if mode == "search":
         result = search(path, search_text, stash, whole_word=whole_word)
@@ -491,14 +572,12 @@ def main():
             stash=stash,
         )
 
-    # Matches the JSON-RPC shape Stash expects from a plugin process (pkg/plugin/common/msg.go
-    # PluginOutput): "error" set (and "output" absent/ignored) on failure, or "output" holding
-    # the whole result on success - this is what runPluginOperation's GraphQL response is
-    # built from, so the UI's search mode gets the "results" list back directly.
+    # Stash's plugin output envelope (pkg/plugin/common/msg.go PluginOutput): "error" on
+    # failure, or "output" holding the whole result - runPluginOperation's GraphQL response
+    # is built from it, so the UI's search mode gets the "results" list back directly.
     if "error" in result:
-        print(json.dumps({"error": result["error"]}))
-    else:
-        print(json.dumps({"output": result}))
+        log.exit(err=result["error"])
+    log.exit(result)
 
 
 if __name__ == "__main__":

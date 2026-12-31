@@ -34,7 +34,8 @@ buildPlugin()
     zipfile=$(realpath "$outdir/$plugin_id.zip")
     
     pushd "$dir" > /dev/null
-    zip -r "$zipfile" . > /dev/null
+    # ship only the plugin itself: no tests, build sources, caches or runtime data
+    zip -r "$zipfile" . -x "build/*" "test/*" "tests/*" "node_modules/*" "*__pycache__*" "*.pyc" ".gitignore" "manifest" > /dev/null
     popd > /dev/null
 
     name=$(grep "^name:" "$f" | head -n 1 | cut -d' ' -f2- | sed -e 's/\r//' -e 's/^"\(.*\)"$/\1/')

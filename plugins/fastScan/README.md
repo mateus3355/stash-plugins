@@ -1,25 +1,49 @@
 # Fast Scan
 
-Adds a **Fast Scan** button to performer and tag detail pages that scans, generates
-(covers/sprites/phashes/markers), and auto-tags just the folder(s) backing that
-entity's content — instead of running those tasks against the whole library.
+Adds a **Fast Scan Folder** button to performer and tag pages. It runs Scan, Generate
+(covers/sprites/phashes/markers) and Auto Tag on just the folders behind that entity's
+content, instead of the whole library.
 
-## Update Content Folders (plugin task)
+## Requirements
 
-Settings → Tasks → Plugin Tasks → Fast Scan → **Update Content Folders**.
+- Python side (the maintenance task): `stashapp-tools` (stashapi) in the Python environment
+  Stash runs plugins with (`requirements.txt`). If the CommunityScripts **PythonDepManager**
+  plugin can be imported, it installs it automatically.
 
-Iterates over every performer and every tag, collects the full set of unique
-folders backing all of its scenes/images/galleries (no sampling — unlike the
-button, which only looks at the 10 most recent scenes for speed), and stores
-that list as a custom field named `content_folders` on the entity (JSON-encoded
-array of folder paths, since Stash custom fields only accept scalar values).
+## Installation
 
-When the **Fast Scan** button is clicked for a performer/tag, it reads this
-custom field and unions it with a live sample of recent scenes, then runs
-Scan + Generate + AutoTag scoped to that combined folder set.
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "Fast Scan".
 
-Run this task after large library reorganizations, or schedule it periodically
-(e.g. via FileMonitor's task scheduler — add `{"task": "fastScan", "taskName":
-"Update Content Folders", "taskQue": true, ...}` to `task_scheduler` in
-`filemonitor_config.py`) so newly added content folders stay reflected in the
-custom field over time.
+## Usage
+
+- **Performer page:** the button sits under the details panel (`PerformerDetailsPanel.DetailGroup` patch).
+- **Tag page:** the button is added to the details toolbar. Stash has no patchable tag
+  component, so this one is DOM-injected on `stash:location`.
+
+On click, the folders are the union of:
+
+- the entity's stored `content_folders` custom field (see the task below), and
+- the folders of its 10 most recent scenes, so brand-new content is covered.
+
+Subfolders are collapsed into their parents before the jobs are queued. Every extra path adds
+an `OR` to Stash's SQL, and a few dozen paths can overflow SQLite's parser stack.
+
+## Settings
+
+None.
+
+## Tasks
+
+**Update Content Folders** (Settings → Tasks → Plugin Tasks → Fast Scan). For every performer
+and tag, it collects the folders of all its scenes, images and galleries, with no sampling. It
+stores them as a JSON array in the `content_folders` custom field, because custom fields only
+accept scalars.
+
+Run it after large library reorganisations, or schedule it periodically. For example, with
+FileMonitor, add `{"task": "fastScan", "taskName": "Update Content Folders", "taskQue": true, ...}`
+to `task_scheduler` in `filemonitor_config.py`.
+
+The Python side also has `scan_performers` / `scan_tags` modes. They queue one scan of every
+performer's/tag's recent-scene folders and are only reachable via `runPluginOperation` /
+`runPluginTask` args; no task or button exposes them.

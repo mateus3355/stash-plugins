@@ -6,22 +6,21 @@
   const { Button } = PluginApi.libraries.Bootstrap;
 
   // ---------------------------------------------------------------------------
-  // GraphQL helpers
+  // GraphQL: Stash's own Apollo client (respects <base href>, throws on GraphQL
+  // errors so the button can show "Scan Failed"). no-cache keeps these ad-hoc
+  // partial results out of the app's normalized cache.
   // ---------------------------------------------------------------------------
 
-  function getBaseURL() {
-    return document.querySelector("base")?.getAttribute("href") ?? "/";
-  }
+  const { gql } = PluginApi.libraries.Apollo;
 
   async function callGQL(query, variables) {
-    const res = await fetch(`${getBaseURL()}graphql`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query, variables }),
-    });
-    const json = await res.json();
-    if (json.errors?.length) throw new Error(json.errors[0].message);
-    return json.data;
+    const client = PluginApi.utils.StashService.getClient();
+    const document = gql(query);
+    const isMutation = document.definitions.some((d) => d.operation === "mutation");
+    const result = isMutation
+      ? await client.mutate({ mutation: document, variables, fetchPolicy: "no-cache" })
+      : await client.query({ query: document, variables, fetchPolicy: "no-cache" });
+    return result.data;
   }
 
   // Get up to `limit` scenes for a given scene_filter, returning their file paths.

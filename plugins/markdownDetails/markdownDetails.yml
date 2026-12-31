@@ -1,9 +1,10 @@
 name: Markdown Details
-description: Rich-text (Quill) editor for the details field on every detail page in Stash.
-version: 1.1
+description: Rich-text (Quill) editor and HTML rendering for the details field on every detail page in Stash.
+version: 1.2.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/markdownDetails
 ui:
   javascript:
-    # Quill must be loaded before the plugin script so `Quill` is available.
+    # Quill must load before the plugin script so `Quill` is defined.
     - https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js
     - markdownDetails.js
   css:

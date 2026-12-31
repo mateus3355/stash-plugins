@@ -1,0 +1,14 @@
+[
+  { "name": "home + nav (folderBrowser, stashBoxQuery)", "path": "/", "expect": ["Folders"],
+    "eval": "!!document.querySelector('a[href*=\"stashBoxQuery\"], button[title*=\"tash-box\" i], button[title*=\"Query\" i]')" },
+  { "name": "scenes list (spriteThumbs)", "path": "/scenes", "expect": ["Sprite Thumbnails"] },
+  { "name": "scene page (stashZoom)", "path": "/scenes/SCENE_ID", "clicks": ["Filters"], "expect": ["X Slider", "Y Slider"] },
+  { "name": "scene page (subtitleMarkers tab)", "path": "/scenes/SCENE_ID", "expect": ["Subtitles"] },
+  { "name": "scene page (moveFile)", "path": "/scenes/SCENE_ID", "clicks": ["File Info"], "expect": ["Move File"] },
+  { "name": "performer page (fastScan)", "path": "/performers/PERFORMER_ID", "expect": ["Fast Scan"] },
+  { "name": "tag page (fastScan)", "path": "/tags/TAG_ID", "expect": ["Fast Scan"] },
+  { "name": "folder browser page", "path": "/", "clicks": ["Folders"] },
+  { "name": "subtitle search page", "path": "/scenes/markers" },
+  { "name": "transcriber dashboard", "path": "/settings?tab=plugins" },
+  { "name": "gallery (stashImage)", "path": "/galleries/GALLERY_ID" }
+]

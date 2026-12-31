@@ -141,7 +141,7 @@ def like_pattern(find_text):
 
 class StashDB:
     """Runs all SQL through Stash's own querySQL/execSQL GraphQL mutations
-    (see stash_interface.py) instead of opening a separate connection to
+    (via stashapi's sql_query / sql_commit) instead of opening a separate connection to
     the database file. That means every statement goes through the same
     live connection and transaction handling the rest of the server
     already uses - no database file to locate, no WAL/busy-timeout
@@ -155,14 +155,19 @@ class StashDB:
         pass  # nothing to close - stash's own connection handles that.
 
     def _query(self, sql, args):
-        return self.stash.query_sql(sql, args)
+        """A SELECT via querySQL - returns a list of dicts (column name -> value), one per row."""
+        result = self.stash.sql_query(sql, args or [])
+        columns = result["columns"]
+        return [dict(zip(columns, row)) for row in result["rows"]]
 
     def _exec(self, sql, args):
         if self.read_only:
             # Defense in depth: dry runs should never reach this. If they
             # do (a coding mistake), fail loudly rather than write anyway.
             raise RuntimeError(f"Refusing to exec SQL during a read-only (preview) run: {sql}")
-        return self.stash.exec_sql(sql, args)
+        # execSQL - DANGEROUS per Stash's own schema comment: arbitrary SQL run
+        # directly against the live database. Returns rows_affected.
+        return self.stash.sql_commit(sql, args or [])["rows_affected"]
 
     # -- scalar fields (a single column on the entity's own table) --------
 

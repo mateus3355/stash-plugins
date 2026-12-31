@@ -1,32 +1,37 @@
 # Move File
 
 A frontend for Stash's `moveFiles` mutation, which has existed in the backend since
-[#3557](https://github.com/stashapp/stash/pull/3557) but has no UI of its own in
-core Stash. Adds:
+[#3557](https://github.com/stashapp/stash/pull/3557) but has no UI of its own in core Stash.
 
-- A **Move File** button on a scene's File Info tab, for moving that one scene's
-  file (parallels how `RenameFile` lets you rename the current scene's file from
-  the Edit tab).
-- A **Move N Files…** item in the scene list's `...` bulk-operations dropdown,
-  shown whenever one or more scenes are selected - for moving every selected
-  scene's file(s) to the same destination folder in one go.
+## Requirements
 
-Both open the same small dialog asking for a destination folder - using Stash's
-own folder browser component (the same one behind the native "Select folders"
-dialog in Settings, browsing real directories server-side rather than a plain
-text field) - then call Stash's `moveFiles` mutation, which moves the file(s) on
-disk **and** updates the database in one transaction, so there's no rescan needed
-and the DB never points at a stale path (same approach the community
-`sceneRename` plugin uses). On success, it also queues an **Auto Tag** job
-scoped to the destination folder, so anything that belongs there based on
-filename matching gets tagged without a separate manual step - and if a
-source folder ends up completely empty on disk, it gets deleted.
+- **CommunityScriptsUILibrary** (from the CommunityScripts source), for reading settings.
+- Python side: `stashapp-tools` (stashapi) in the Python environment Stash runs plugins with
+  (`requirements.txt`). If the CommunityScripts **PythonDepManager** plugin can be imported,
+  it installs it automatically.
+
+## Installation
+
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "Move File".
+
+## Usage
+
+- A **Move File** button on a scene's File Info tab moves that scene's file.
+- A **Move N Files…** item in the scene list's `...` bulk-operations dropdown appears whenever
+  scenes are selected. It moves every selected scene's file(s) to one destination folder.
+
+Both open the same dialog. It uses Stash's own folder browser (`FolderSelect`, the component
+behind the native "Select folders" dialog) and then calls `moveFiles`. That moves the file(s)
+on disk **and** updates the database in one transaction, so no rescan is needed. On success it
+can also queue an **Auto Tag** job for the destination folder, and delete source folders left
+empty (see Settings).
 
 ## Small vs. large moves
 
 - **Small selections** (at or below the **Background Task Threshold** setting,
-  default 20) call `moveFiles` directly from the browser and reload the page once
-  it completes.
+  default 20) call `moveFiles` directly from the browser, then refetch the page's
+  active queries in place, without a full reload.
 - **Large selections** instead call `runPluginTask` with the file ids and
   destination baked into its `args_map` (no fixed task definition needed - Stash
   runs the plugin with exactly those arguments), so the move happens as a job in
@@ -41,39 +46,31 @@ which one failed.
 
 ## Settings
 
-- **Background Task Threshold** (number, default 20) - moves larger than this run
-  as a background task instead of a direct call.
-- **Auto Tag After Move** (boolean, default on) - after a successful move, queue
-  an Auto Tag job scoped to `paths: [destinationFolder]` (`metadataAutoTag`).
-  Also sends `performers: ["*"], studios: ["*"], tags: ["*"]` alongside `paths` -
-  those are match *criteria*, not just scope, and an omitted list means "don't
-  match this category" rather than "match everything" (confirmed against what
-  the native Auto Tag button itself always sends). Without the wildcards this
-  silently queued a job that had nothing to match against and tagged nothing.
-  For a direct move this is a second GraphQL call made right after `moveFiles`
-  succeeds (a failure here is logged to the console but doesn't affect the move
-  itself, which already completed); for a background task move, `moveFile.py`
-  queues it itself once the move batch(es) finish, so it shows up as the same
-  kind of follow-up job in the Task Queue log. Either way it only fires if at
-  least one file actually moved.
-- **Delete Empty Source Folders** (boolean, default on) - after a successful
-  move, deletes each folder the moved file(s) came from if it's left completely
-  empty. Since the browser can't touch the filesystem itself, a direct move
-  triggers this via `runPluginOperation` (an immediate, synchronous plugin
-  call - see the schema's `runPluginOperation` docs: it runs right away rather
-  than going through the Task Queue); a background task move does the same
-  check itself as the last step of that same job. Several safety checks apply
-  before anything is deleted:
-  - "Empty" is checked with a real `os.listdir()` on the actual folder, not
-    just Stash's database view - a folder holding files Stash never scanned
-    (subtitle sidecars, `.nfo` files, whatever) is left alone.
-  - A folder that matches one of your configured library paths is **never**
-    deleted, no matter what it contains.
-  - The deletion itself uses `os.rmdir()` (not a recursive remove), which by
-    itself only ever succeeds on a genuinely empty directory - a safety net
-    in its own right even if the emptiness check above raced with something.
-  - Only the immediate source folder(s) are checked - it doesn't cascade
-    upward to newly-empty parent directories.
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `taskThreshold` | NUMBER | 20 | Moves of more files than this run as a background task. |
+| `autoTagAfterMove` | BOOLEAN | on | Queue Auto Tag for the destination folder after a successful move. |
+| `deleteEmptySourceFolders` | BOOLEAN | on | Delete source folders left completely empty on disk. |
+
+"Default" is the value used while a setting is unset. Stash's settings page shows unset
+checkboxes as unchecked.
+
+**Auto Tag After Move** sends `paths: [destination]` together with `performers/studios/tags: ["*"]`.
+Those lists are match *criteria*, and an omitted list means "match nothing", which is also why
+the native Auto Tag button always sends the wildcards. A direct move queues the job right after
+`moveFiles` succeeds; a failure there is only logged, since the move already happened. A
+background move queues it from `moveFile.py` once its batches finish. Either way it only fires
+if at least one file moved.
+
+**Delete Empty Source Folders.** The browser can't touch the filesystem, so a direct move runs
+the check through `runPluginOperation`, and a background move runs it as the last step of its job.
+Safety rules:
+
+- "Empty" means a real `os.listdir()` finds nothing. Folders holding files Stash never scanned
+  (subtitles, `.nfo`, ...) are kept.
+- A configured library path is **never** deleted.
+- Deletion uses `os.rmdir()`, which only succeeds on a truly empty directory.
+- Only the immediate source folders are checked; it doesn't cascade to parents.
 
 ## Notes / current limitations
 
@@ -108,4 +105,5 @@ which one failed.
   plugin's modal is mounted into its own detached `ReactDOM.render` root
   (outside the main app's `<ApolloProvider>`), so it's wrapped in its own
   `ApolloProvider` using the same client instance the app itself uses
-  (`PluginApi.utils.StashService.getClient()`).
+  (`PluginApi.utils.StashService.getClient()`). All of the plugin's own GraphQL
+  calls go through that client too.

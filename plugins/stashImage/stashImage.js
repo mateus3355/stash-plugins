@@ -1,60 +1,36 @@
-// /home/mateus/WSL/PROJETOS/stash-zoom/stashApp/ui/v2.5/src/hooks/Lightbox/LightboxImage.tsx
-// onImageMouseUp onImageScroll onImageScrollPanY
-// https://github.com/stashapp/stash/issues/2389
+(function () {
+  "use strict";
 
-// ------------------------------------------------------------
-// Disable clicks on Lightbox images to prevent changing the image on small clicks
-// ------------------------------------------------------------
+  // Stash has no plugin patch point for the lightbox carousel (only "LightboxLink"),
+  // so this watches the DOM for the lightbox and adjusts it once per element.
+  // Background: https://github.com/stashapp/stash/issues/2389
 
-const disableLightboxClicks = () => {
-  const AlleContaienr = document.querySelectorAll('.Lightbox-carousel-image');
-  const Alle = document.querySelectorAll('.Lightbox-carousel-image img');
+  const handled = new WeakSet();
+  const stopPropagation = (event) => event.stopPropagation();
 
-  Alle.forEach(el => {
-    el.onmouseup = e => (e.stopPropagation(), !1)
-  })
-
-  // AlleContaienr.forEach(el => {
-  //   el.addEventListener('wheel', (e) => {
-  //     const atTop = el.scrollTop === 0;
-  //     const atBottom = el.scrollHeight - el.scrollTop === el.clientHeight;
-      
-  //     if ((e.deltaY < 0 && atTop) || (e.deltaY > 0 && atBottom)) {
-  //       console.log("Scroll position:", el.scrollTop, "el.scrollHeight: ", el.scrollHeight, "atTop:", atTop, "atBottom:", atBottom);
-  //       e.stopPropagation();
-  //     }
-  //   }, { passive: false });
-  // })
-
-},
-
-observer = new MutationObserver(() => { disableLightboxClicks() });
-disableLightboxClicks();
-observer.observe(document.body, { childList: !0, subtree: !0 });
-
-// ------------------------------------------------------------
-// Disable clicks on lightbox container outside the image to prevent closing the carousel
-// ------------------------------------------------------------
-
-const observerLink = new MutationObserver((mutations, obs) => {
-  const lightbox = document.querySelector(".Lightbox-carousel");
-  const link = document.querySelector(".Lightbox-footer a");
-  if (lightbox) {
-    lightbox.addEventListener("click", function (event) {
-      event.stopPropagation();
+  function patchLightbox() {
+    // Disable mouseup on lightbox images, so a small click/drag doesn't change the image.
+    document.querySelectorAll(".Lightbox-carousel-image img").forEach((img) => {
+      img.onmouseup = (e) => (e.stopPropagation(), false);
     });
-    if (link) {
+
+    // Disable clicks on the carousel outside the image, so they don't close the lightbox.
+    const lightbox = document.querySelector(".Lightbox-carousel");
+    if (!lightbox) return;
+    if (!handled.has(lightbox)) {
+      handled.add(lightbox);
+      lightbox.addEventListener("click", stopPropagation);
+    }
+
+    // Open the footer link in a new tab instead of navigating away from the lightbox.
+    const link = document.querySelector(".Lightbox-footer a");
+    if (link && !handled.has(link)) {
+      handled.add(link);
       link.setAttribute("target", "_blank");
-      link.addEventListener("click", function (event) {
-        event.stopPropagation();
-      });
+      link.addEventListener("click", stopPropagation);
     }
   }
-});
 
-observerLink.observe(document.body, {
-  childList: true,
-  subtree: true
-});
-
-
+  patchLightbox();
+  new MutationObserver(patchLightbox).observe(document.body, { childList: true, subtree: true });
+})();

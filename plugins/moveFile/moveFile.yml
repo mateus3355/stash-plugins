@@ -1,12 +1,15 @@
 name: Move File
-description: >-
-  Adds a "Move File" action to the scene page (moves the current scene's
-  file) and to the scene list's bulk "..." menu when scenes are selected
-  (moves all selected files at once). Small moves happen immediately;
-  large selections run in the background as a Task Queue job instead of
-  blocking the browser.
-version: 1.0
-
+# requires: CommunityScriptsUILibrary
+description: Adds a "Move File" action to the scene page and the scene list's bulk menu; large selections run as a background task.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/moveFile
+ui:
+  requires:
+    - CommunityScriptsUILibrary
+  javascript:
+    - moveFile.js
+  css:
+    - moveFile.css
 settings:
   taskThreshold:
     displayName: Background Task Threshold
@@ -29,13 +32,6 @@ settings:
       real filesystem check confirms nothing (including untracked files)
       remains in it. Default is on.
     type: BOOLEAN
-
-ui:
-  javascript:
-    - moveFile.js
-  css:
-    - moveFile.css
-
 exec:
   - python
   - "{pluginDir}/moveFile.py"

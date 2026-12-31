@@ -1,9 +1,16 @@
-import sys
+try:  # PythonDepManager (CommunityScripts) if importable, else Stash's Python env
+    from PythonDepManager import ensure_import
+
+    ensure_import("stashapi:stashapp-tools>=0.2.58")
+except ImportError:
+    pass
+
 import json
 import os
+import sys
 
-import log
-from stash_interface import StashInterface
+import stashapi.log as log
+from stashapi.stashapp import StashInterface
 
 # How many scenes (or missing-cover/missing-phash hits) to fetch per GraphQL page - just a
 # batch size, not a cap on how many are found.
@@ -38,6 +45,145 @@ CHILD_TAGS = [
     ("noMarkers", "No Markers", "This scene has no scene markers at all.", "disableNoMarkers"),
     ("noFingerprint", "No Fingerprint", "No checksum/oshash of this server's active naming algorithm - sprite/preview/marker-preview can't be checked for this scene at all.", "disableNoFingerprint"),
 ]
+
+
+class MissingAssetsAPI:
+    """The plugin-specific GraphQL calls, on top of stashapi's StashInterface. Generic
+    operations use stashapi's own helpers; queries stashapi has no exact equivalent for
+    (an exact-name tag lookup without alias matching, the is_missing / per-scene file
+    pages) are kept here as-is."""
+
+    def __init__(self, stash):
+        self.stash = stash
+
+    def get_configuration(self):
+        """generatedPath and videoFileNamingAlgorithm - both needed to compute where a
+        generated file (sprite/preview/marker preview) would live on disk for a given scene,
+        since Stash doesn't track their existence in the database at all (unlike cover/phash,
+        which are real columns/rows and so have their own native is_missing filter)."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsConfiguration {
+  configuration {
+    general {
+      generatedPath
+      videoFileNamingAlgorithm
+    }
+  }
+}"""
+        )
+        return data["configuration"]["general"]
+
+    def get_plugin_settings(self, plugin_id):
+        """This plugin's saved settings - {} if nothing has been saved yet. runPluginTask
+        only passes a task's own defaultArgs, so the plugin fetches its settings itself."""
+        return self.stash.find_plugin_config(plugin_id)
+
+    def find_tag(self, name):
+        """Exact-name match only. stashapi's find_tag also matches aliases, which could
+        pick up an unrelated user tag."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsFindTag($filter: String!) {
+  findTags(tag_filter: { name: { value: $filter, modifier: EQUALS } }) {
+    tags { id name }
+  }
+}""",
+            {"filter": name},
+        )
+        for tag in data.get("findTags", {}).get("tags", []):
+            if tag["name"] == name:
+                return tag
+        return None
+
+    def create_tag(self, name, description="", parent_ids=None):
+        tag_input = {"name": name, "description": description}
+        if parent_ids:
+            tag_input["parent_ids"] = parent_ids
+        return self.stash.create_tag(tag_input)
+
+    def destroy_tag(self, tag_id):
+        self.stash.destroy_tag(tag_id)
+
+    def count_scenes_missing(self, field):
+        """A quick count for a native is_missing field (cover/phash) - these are real
+        database columns/rows, so the database itself can answer this without walking every
+        scene, unlike the file-based checks this plugin otherwise has to do."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsCount($isMissing: String) {
+  findScenes(scene_filter: { is_missing: $isMissing }, filter: { per_page: 0 }) {
+    count
+  }
+}""",
+            {"isMissing": field},
+        )
+        return data["findScenes"]["count"]
+
+    def find_scenes_missing_page(self, field, page, per_page):
+        """One page of {id, title} for a native is_missing field (cover/phash)."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsMissingPage($isMissing: String, $page: Int!, $perPage: Int!) {
+  findScenes(
+    scene_filter: { is_missing: $isMissing }
+    filter: { page: $page, per_page: $perPage, sort: "id", direction: ASC }
+  ) {
+    scenes { id title }
+  }
+}""",
+            {"isMissing": field, "page": page, "perPage": per_page},
+        )
+        return data["findScenes"]["scenes"]
+
+    def find_scenes_page(self, page, per_page):
+        """One page of every scene's id/title/files/fingerprints plus its markers'
+        id/seconds - everything needed to compute (and check the existence of) its generated
+        sprite, scene preview, and per-marker preview files on disk. Scene.checksum/.oshash
+        no longer exist on the GraphQL schema, so the hash is read off a file's fingerprints.
+        There's no primary_file_id on Scene either, so files[0] stands in for it."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsScenesPage($page: Int!, $perPage: Int!) {
+  findScenes(filter: { page: $page, per_page: $perPage, sort: "id", direction: ASC }) {
+    count
+    scenes {
+      id
+      title
+      files { id fingerprints { type value } }
+      scene_markers { id seconds }
+    }
+  }
+}""",
+            {"page": page, "perPage": per_page},
+        )
+        return data["findScenes"]
+
+    def find_scene_ids_with_tag(self, tag_id):
+        """Every scene id currently carrying tag_id - the "should remove" side of keeping a
+        tag's membership in sync with a fresh scan."""
+        data = self.stash.call_GQL(
+            """
+query MissingAssetsScenesWithTag($tagId: ID!) {
+  findScenes(
+    scene_filter: { tags: { modifier: INCLUDES, value: [$tagId] } }
+    filter: { per_page: -1 }
+  ) {
+    scenes { id }
+  }
+}""",
+            {"tagId": tag_id},
+        )
+        return {s["id"] for s in data["findScenes"]["scenes"]}
+
+    def bulk_set_tag(self, scene_ids, tag_id, mode, chunk_size=500):
+        """Adds or removes tag_id on every id in scene_ids via bulkSceneUpdate - a handful
+        of calls regardless of library size. Chunked so a very large id list doesn't go
+        into a single pathologically large request."""
+        scene_ids = list(scene_ids)
+        for i in range(0, len(scene_ids), chunk_size):
+            chunk = scene_ids[i : i + chunk_size]
+            self.stash.update_scenes({"ids": chunk, "tag_ids": {"mode": mode, "ids": [tag_id]}})
 
 
 def enabled_categories(stash):
@@ -336,25 +482,23 @@ def remove_tags(stash):
 
 def main():
     json_input = json.loads(sys.stdin.read())
-    mode = json_input.get("args", {}).get("mode", "scan_and_tag")
-    stash = StashInterface(json_input["server_connection"])
+    mode = (json_input.get("args") or {}).get("mode", "scan_and_tag")
+    stash = MissingAssetsAPI(StashInterface(json_input["server_connection"]))
 
     try:
         if mode == "create_tags":
             ensure_tags(stash)
         elif mode == "remove_tags":
             remove_tags(stash)
-        else:
+        elif mode == "scan_and_tag":
             scan_and_tag(stash)
+        else:
+            log.exit(err=f"unknown mode: {mode}")
     except Exception as e:
         log.error(f"Task failed: {e}")
-        print(json.dumps({"error": str(e)}))
-        return
+        log.exit(err=str(e))
 
-    # Task-mode plugins (runPluginTask) don't have their return value retrieved anywhere -
-    # only their log output does (Settings -> Logs) - so this is just a trivial, unused
-    # success marker, same convention as this fork's other task-only plugins (listErrorFiles).
-    print(json.dumps({"output": "ok"}))
+    log.exit("ok")
 
 
 if __name__ == "__main__":

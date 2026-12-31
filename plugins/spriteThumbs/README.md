@@ -1,28 +1,26 @@
 # Sprite Thumbnails
 
-Replaces the static screenshot shown on scene cards with the scene's
-generated sprite sheet (the same contact-sheet image used for the video
-scrubber preview), so browsing scenes shows a grid of frames instead of a
-single cover frame. Hovering a card zooms/pans into the sprite tile under
-the cursor so individual frames become legible; the normal animated
-hover-preview video is suppressed while this is active.
-
-**Off by default.** Toggle it with the "Sprite Thumbnails: Off/On" button
-added to the toolbar above any scene list (scenes page, and any embedded
-scene list such as a performer/tag's Scenes tab). The setting is stored per
-browser (`localStorage`), and takes effect immediately on cards already on
-screen - no page reload needed.
+Replaces the screenshot on scene cards with the scene's generated sprite sheet, the
+contact sheet used for the scrubber preview. Hovering a card zooms into the frame under the cursor.
 
 ## Requirements
+- Scenes need a generated sprite: Settings → Tasks → Generate, with "Sprites" enabled.
+  Scenes without one keep their normal screenshot.
 
-Scenes need a generated sprite (`Settings > Tasks > Generate`, with
-"Sprites" enabled). Scenes without one keep showing their normal screenshot
-even when the toggle is on.
+## Installation
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "Sprite Thumbnails".
 
-## Notes
+## Usage
+**Off by default.** Toggle it with the "Sprite Thumbnails: Off/On" button in the toolbar
+above any scene list. That covers the Scenes page and embedded lists such as a performer's or tag's Scenes tab.
+- The choice is stored per browser (`localStorage`).
+- It applies immediately to cards already on screen.
+- While it is on, the normal animated hover preview is suppressed.
 
-- The default hover zoom level (9x) matches Stash's default 81-frame (9x9)
-  sprite grid. If you've configured a different sprite count, override it
-  per your own custom CSS with `--sprite-thumb-zoom: <n>` on `:root`.
-- This patches the `SceneCard.Image` component, so it affects every place
-  scene cards are used (scenes list, performer/studio/tag/group pages, etc).
+It patches the `SceneCard.Image` component, so it affects every scene card in the UI.
+
+## Settings
+No plugin settings. The hover zoom level (default 9x) matches Stash's default 81-frame (9x9)
+sprite grid. If you use a different sprite count, override it in custom CSS with
+`:root { --sprite-thumb-zoom: <n>; }`.

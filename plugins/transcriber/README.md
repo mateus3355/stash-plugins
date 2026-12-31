@@ -13,6 +13,19 @@ service.
 Pairs naturally with the **Subtitle Markers** plugin in this same repo -
 `transcriber.py` is what produces the `.srt` files that plugin searches.
 
+## Requirements
+
+- The `transcriber.py` systemd service (see "Setup" below) on the Stash host.
+- `plugin.py` uses only the Python standard library.
+
+## Installation
+
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in Settings → Plugins → Available Plugins, then install "Transcriber".
+
+## Settings
+
+None - the folder/language are configured from the dashboard.
+
 ## What the dashboard shows
 
 - The systemd service's own state (`active` / `inactive` / `failed` / ...,
@@ -109,9 +122,9 @@ systemctl start transcriber
 
 ## Two parts
 
-- **UI** (`transcriber.js`, compiled - see `build/README.md`): the
+- **UI** (`transcriber.js`, compiled - see [`plugins-src/transcriber/README.md`](../../plugins-src/transcriber/README.md)): the
   dashboard page and nav link. Mostly plain Bootstrap primitives, plus the
-  real `FolderSelect` component for the folder picker (see `build/README.md`
+  real `FolderSelect` component for the folder picker (see [`plugins-src/transcriber/README.md`](../../plugins-src/transcriber/README.md)
   for what that pulls in).
 - **Server-side script** (`plugin.py`): reads the state files, shells out to
   `systemctl`/`sudo systemctl`, and (for the folder/language picker) to

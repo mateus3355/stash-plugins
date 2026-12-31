@@ -1,6 +1,7 @@
 name: StashDB Query Tool
-description: Adds a toolbar button that opens a standalone GraphQL query tool for stash-box instances (StashDB, PMVStash, etc). The tool can auto-load the endpoint and API key from this Stash instance's own Stash-box settings.
-version: 0.1
+description: Adds a toolbar button that opens a standalone GraphQL query tool for stash-box instances (StashDB, PMVStash, etc), using this Stash's configured endpoints and API keys.
+version: 0.2.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/stashBoxQuery
 ui:
   javascript:
     - stashBoxQuery.js

@@ -1,9 +1,20 @@
 # Text Replace
 
-Finds a string across your library's text metadata and replaces every occurrence -
-**directly against Stash's SQLite database**, not through the GraphQL API.
+Finds a string across your library's text metadata and replaces every occurrence.
+It runs **directly against Stash's database** (through Stash's own `querySQL` / `execSQL`),
+not through the regular update mutations.
 
-**Scope:** only Stash's database. Never renames or moves files on disk.
+**Scope:** only Stash's database. It never renames or moves files on disk.
+
+## Requirements
+
+- `stashapp-tools` (stashapi) in the Python environment Stash runs plugins with (`requirements.txt`).
+  If the CommunityScripts **PythonDepManager** plugin can be imported, it installs it automatically.
+
+## Installation
+
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "Text Replace".
 
 ## What's covered
 
@@ -53,18 +64,43 @@ per-entity toggles.
 
 ## Usage
 
-1. Go to **Settings -> Plugins -> Plugins -> Text Replace** and fill in:
-   - **Find Text** (required) - the text to search for.
-   - **Replace Text** - what to replace it with (leave empty to delete occurrences).
-   - **Case Sensitive** / **Whole Word Only** toggles.
-   - Which entity types to include (all on by default), and **Include URLs** if wanted.
-2. Run the **Preview Replace** task first (Settings -> Plugins -> Plugins -> Text
-   Replace -> [Preview Replace]). This opens the database **read-only** and makes
-   **no changes** - it logs every field that would change and writes a CSV report
-   (`textReplace_preview_<timestamp>.csv`) into the plugin folder so you can review it.
-3. Once you're happy with the preview, run **Apply Replace**. It performs the same
-   matching and writes directly to the database, then writes an `..._apply_...csv`
-   report of every change made (useful if you ever need to manually revert something).
+1. Fill in the settings under **Settings → Plugins → Text Replace** (see below).
+2. Run the **Preview Replace** task first. It makes **no changes**: it logs every field
+   that would change and writes a CSV report (`textReplace_preview_<timestamp>.csv`) into
+   the plugin folder for review.
+3. Once the preview looks right, run **Apply Replace**. It does the same matching, writes to
+   the database, and then writes a `textReplace_apply_<timestamp>.csv` report of every change.
+   Keep the report if you might need to revert something by hand.
+
+The reports live in the plugin folder. A plugin update or reinstall leaves them in place,
+because Stash only removes files that came in the package. Uninstalling removes the folder,
+so copy out any report you want to keep.
+
+## Settings
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `findText` | STRING | — | Text to search for. Required. |
+| `replaceText` | STRING | empty | Replacement. Empty deletes the occurrences. |
+| `caseSensitive` | BOOLEAN | on | Only match the exact case of Find Text. |
+| `wholeWord` | BOOLEAN | off | Only match Find Text as a whole word. |
+| `includeTags` | BOOLEAN | on | Tag name, sort name, description, aliases. |
+| `includePerformers` | BOOLEAN | on | Performer name, disambiguation, details, aliases, descriptive fields. |
+| `includeStudios` | BOOLEAN | on | Studio name, details, aliases. |
+| `includeGroups` | BOOLEAN | on | Group/movie name, synopsis, aliases, director. |
+| `includeScenes` | BOOLEAN | on | Scene title, details, code, director. |
+| `includeGalleries` | BOOLEAN | on | Gallery title, details, code, photographer, chapter titles. |
+| `includeImages` | BOOLEAN | on | Image title, details, code, photographer. |
+| `includeMarkers` | BOOLEAN | on | Scene marker titles. |
+| `includeUrls` | BOOLEAN | off | Also replace inside saved URLs. |
+
+"Default" is the value the plugin uses while a setting is unset. Stash's settings page shows
+unset checkboxes as unchecked.
+
+## Tasks
+
+- **Preview Replace**: a dry run. It logs and reports what would change, and only `querySQL` is used.
+- **Apply Replace**: performs the replace and reports what changed.
 
 ## Why direct SQL instead of the normal GraphQL API
 
@@ -110,6 +146,3 @@ database fresh per request.
 - The search is applied per-field independently - if a tag's `name` and `aliases`
   both match, that shows up as two rows in the report, but is still counted as one
   changed tag in the summary line.
-- Only `requests` is required as a pip dependency (used solely for two safe,
-  read-only lookups: your plugin settings and the database file path) - `sqlite3` is
-  part of the Python standard library.

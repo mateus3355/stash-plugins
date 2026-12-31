@@ -1,15 +1,10 @@
 name: Subtitle Markers
-description: >-
-  Searches .srt subtitle files under a folder (and its subfolders) for a
-  phrase, and creates a scene marker wherever it's found, using the chosen
-  tag and title.
-version: 1.0
-url: https://github.com/mateus3355/stash-plugins
-
+description: Searches .srt subtitle files under a folder (or all libraries) for a phrase and creates scene markers where it is found, or plays the matches as a queue.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/subtitleMarkers
 ui:
   javascript:
     - subtitleMarkers.js
-
 exec:
   - python
   - "{pluginDir}/subtitleMarkers.py"

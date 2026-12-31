@@ -17,30 +17,29 @@
   var DEFAULT_TASK_THRESHOLD = 20;
 
   // ---------------------------------------------------------------------
-  // GraphQL - plain fetch (same-origin, so the browser's own session
-  // cookie already authenticates it) rather than pulling in Apollo.
+  // GraphQL: Stash's own Apollo client (respects <base href>, throws on
+  // GraphQL errors so the dialog can show them). no-cache keeps these ad-hoc
+  // partial results out of the app's normalized cache.
   // ---------------------------------------------------------------------
 
-  function gql(query, variables) {
-    return fetch('/graphql', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ query: query, variables: variables }),
-    })
-      .then(function (r) {
-        return r.json();
-      })
-      .then(function (res) {
-        if (res.errors && res.errors.length) {
-          throw new Error(res.errors.map(function (e) { return e.message; }).join('; '));
-        }
-        return res.data;
-      });
+  var parseGQL = PluginApi.libraries.Apollo.gql;
+
+  function callGQL(query, variables) {
+    var client = getApolloClient();
+    var document = parseGQL(query);
+    var isMutation = document.definitions.some(function (d) {
+      return d.operation === 'mutation';
+    });
+    var request = isMutation
+      ? client.mutate({ mutation: document, variables: variables, fetchPolicy: 'no-cache' })
+      : client.query({ query: document, variables: variables, fetchPolicy: 'no-cache' });
+    return request.then(function (result) {
+      return result.data;
+    });
   }
 
   function findScenesFiles(sceneIds) {
-    return gql(
+    return callGQL(
       'query MoveFileFindScenes($ids: [ID!]) { findScenes(ids: $ids, filter: {per_page: -1}) { scenes { id files { id path } } } }',
       { ids: sceneIds }
     ).then(function (data) {
@@ -49,7 +48,7 @@
   }
 
   function moveFilesDirect(fileIds, destinationFolder) {
-    return gql(
+    return callGQL(
       'mutation MoveFileMoveFiles($input: MoveFilesInput!) { moveFiles(input: $input) }',
       { input: { ids: fileIds, destination_folder: destinationFolder } }
     ).then(function (data) {
@@ -58,7 +57,7 @@
   }
 
   function runMoveTask(fileIds, sourceFolders, destinationFolder, description) {
-    return gql(
+    return callGQL(
       'mutation MoveFileRunTask($pluginId: ID!, $description: String, $args: Map) { ' +
         'runPluginTask(plugin_id: $pluginId, description: $description, args_map: $args) }',
       {
@@ -77,7 +76,7 @@
   }
 
   function runPluginOperation(argsMap) {
-    return gql(
+    return callGQL(
       'mutation MoveFileRunOperation($pluginId: ID!, $args: Map) { ' +
         'runPluginOperation(plugin_id: $pluginId, args: $args) }',
       { pluginId: PLUGIN_ID, args: argsMap }
@@ -108,7 +107,7 @@
     // for "all", and is exactly what the native Auto Tag button always
     // sends alongside paths - without it this queues a job that's scoped
     // to the folder but has nothing to actually match against.
-    return gql(
+    return callGQL(
       'mutation MoveFileAutoTag($input: AutoTagMetadataInput!) { metadataAutoTag(input: $input) }',
       { input: { paths: [destinationFolder], performers: ['*'], studios: ['*'], tags: ['*'] } }
     ).then(function (data) {
@@ -139,12 +138,9 @@
   }
 
   function loadThreshold() {
-    gql(
-      'query MoveFileConfig($ids: [ID!]) { configuration { plugins(include: $ids) } }',
-      { ids: [PLUGIN_ID] }
-    )
-      .then(function (data) {
-        var settings = (data.configuration && data.configuration.plugins && data.configuration.plugins[PLUGIN_ID]) || {};
+    csLib
+      .getConfiguration(PLUGIN_ID, {})
+      .then(function (settings) {
         if (typeof settings.taskThreshold === 'number' && settings.taskThreshold > 0) {
           cachedThreshold = settings.taskThreshold;
         }
@@ -167,7 +163,7 @@
   var cachedLibraryPaths = [];
 
   function loadLibraryPaths() {
-    gql('query MoveFileLibraryPaths { configuration { general { stashes { path } } } }')
+    callGQL('query MoveFileLibraryPaths { configuration { general { stashes { path } } } }')
       .then(function (data) {
         var stashes = (data.configuration && data.configuration.general && data.configuration.general.stashes) || [];
         cachedLibraryPaths = stashes.map(function (s) {
@@ -277,11 +273,11 @@
             );
           } else {
             // moveFiles updates the database in the same transaction, so
-            // the data itself is already correct - but we called it via a
-            // raw fetch, not through the app's own Apollo Client, so
-            // Apollo's cache has no idea anything changed and every
-            // mounted query (this scene, the scene list, ...) would keep
-            // showing stale data otherwise. Ask that same client to
+            // the data itself is already correct - but the mutation returns
+            // only a Boolean (and runs with no-cache), so Apollo's cache has
+            // no idea any file path changed and every mounted query (this
+            // scene, the scene list, ...) would keep showing stale data
+            // otherwise. Ask the app's client to
             // refetch its active queries in place, rather than a full
             // page reload - same freshness, without the jarring flash or
             // losing scroll position/filters. Fall back to a hard reload
@@ -546,8 +542,8 @@
   }
 
   // ---------------------------------------------------------------------
-  // Wire up the MutationObserver (same approach as RenameFile) to catch
-  // both elements whenever they first appear in the DOM.
+  // The operations menu has no patch point, so watch for it to appear in
+  // the DOM (same approach as the CommunityScripts renameFile plugin).
   // ---------------------------------------------------------------------
 
   function handleMutations(mutationsList) {

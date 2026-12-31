@@ -1,11 +1,7 @@
 name: Text Replace
-description: >-
-  Finds a string across your library's text metadata (titles, descriptions,
-  names, aliases) and replaces every occurrence. Never touches files on
-  disk - only Stash's database. Always run [Preview Replace] first to see
-  exactly what would change before running [Apply Replace].
-version: 1.0
-
+description: Finds a string across your library's text metadata (titles, descriptions, names, aliases) and replaces every occurrence in Stash's database. Run Preview Replace first.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/textReplace
 settings:
   findText:
     displayName: Find Text
@@ -65,12 +61,10 @@ settings:
       Off by default - a substring replace inside a URL can break a working link
       more easily than in a description field, so this is opt-in.
     type: BOOLEAN
-
 exec:
   - python
   - "{pluginDir}/textReplace.py"
 interface: raw
-
 tasks:
   - name: Preview Replace
     description: >-

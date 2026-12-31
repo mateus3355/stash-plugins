@@ -1,16 +1,7 @@
 name: Missing Assets
-description: >-
-  Scans the library for scenes missing a cover, phash, scrubber sprite,
-  scene preview, or marker preview, and tags them under a "Missing Assets"
-  parent tag with one child tag per missing-asset type.
-version: 1.0
-url: https://github.com/mateus3355/stash-plugins
-
-exec:
-  - python
-  - "{pluginDir}/missingAssets.py"
-interface: raw
-
+description: Tags scenes missing a cover, phash, sprite, scene preview or marker preview under a "Missing Assets" parent tag, with one child tag per missing-asset type.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/missingAssets
 settings:
   disableCover:
     displayName: Disable Missing Cover
@@ -45,7 +36,10 @@ settings:
       of the active naming algorithm (sprite/preview/marker-preview can't
       be checked for these at all).
     type: BOOLEAN
-
+exec:
+  - python
+  - "{pluginDir}/missingAssets.py"
+interface: raw
 tasks:
   - name: Scan and Tag
     description: >

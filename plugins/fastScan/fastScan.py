@@ -1,9 +1,16 @@
-import sys
+try:  # PythonDepManager (CommunityScripts) if importable, else Stash's Python env
+    from PythonDepManager import ensure_import
+
+    ensure_import("stashapi:stashapp-tools>=0.2.58")
+except ImportError:
+    pass
+
 import json
 import os
+import sys
 
-import log
-from stash_interface import StashInterface
+import stashapi.log as log
+from stashapi.stashapp import StashInterface
 
 stash = None
 
@@ -17,9 +24,11 @@ def main():
     global stash
 
     json_input = json.loads(sys.stdin.read())
-    mode = json_input["args"]["mode"]
-    stash = StashInterface(json_input["server_connection"])
+    mode = (json_input.get("args") or {}).get("mode")
+    stash = FastScanAPI(StashInterface(json_input["server_connection"]))
 
+    # scan_performers / scan_tags aren't exposed as tasks or called by fastScan.js;
+    # they stay reachable via runPluginOperation / runPluginTask args.
     if mode == "scan_performers":
         scan_all_entity_folders("performer")
     elif mode == "scan_tags":
@@ -27,8 +36,10 @@ def main():
     elif mode == "update_content_folders":
         update_content_folders("performer")
         update_content_folders("tag")
+    else:
+        log.exit(err=f"unknown mode: {mode}")
 
-    print(json.dumps({"output": "ok"}))
+    log.exit("ok")
 
 
 # ---------------------------------------------------------------------------
@@ -134,6 +145,158 @@ def update_content_folders(entity_type):
         f"Done. {updated} {entity_type}(s) have content folders; "
         f"{cleared} {entity_type}(s) had none (field cleared)."
     )
+
+
+class FastScanAPI:
+    """The plugin-specific GraphQL calls, on top of stashapi's StashInterface."""
+
+    def __init__(self, stash):
+        self.stash = stash
+
+    def find_all_performers(self):
+        """Every performer, as {id, name}."""
+        return self.stash.find_performers(filter={"per_page": -1}, fragment="id name")
+
+    def find_all_tags(self):
+        """Every tag, as {id, name}."""
+        return self.stash.find_tags(filter={"per_page": -1}, fragment="id name")
+
+    def find_scene_paths(self, scene_filter, limit=10):
+        data = self.stash.call_GQL(
+            """query FindPaths($sf: SceneFilterType, $f: FindFilterType) {
+              findScenes(scene_filter: $sf, filter: $f) {
+                scenes { files { path } }
+              }
+            }""",
+            {
+                "sf": scene_filter,
+                "f": {"per_page": limit, "sort": "date", "direction": "DESC"},
+            },
+        )
+        scenes = data.get("findScenes", {}).get("scenes", [])
+        return [f["path"] for s in scenes for f in s.get("files", [])]
+
+    def metadata_scan(self, paths):
+        """Scan of just `paths`. Not stashapi's metadata_scan: that one adds the scan
+        defaults saved in the UI, and this has always sent the paths alone."""
+        data = self.stash.call_GQL(
+            """mutation MetadataScan($input: ScanMetadataInput!) {
+              metadataScan(input: $input)
+            }""",
+            {"input": {"paths": paths}},
+        )
+        return data.get("metadataScan")
+
+    def _entity_filter(self, entity_type, entity_id):
+        entity_key = "performers" if entity_type == "performer" else "tags"
+        return {entity_key: {"modifier": "INCLUDES", "value": [entity_id]}}
+
+    def find_entity_folders(self, entity_type, entity_id):
+        """Returns the sorted list of unique folders containing every scene,
+        image, and gallery associated with the given performer or tag.
+        Unlike find_scene_paths(), this is unbounded (per_page: -1) — it's
+        meant for the periodic maintenance task, not the interactive button.
+        """
+        entity_filter = self._entity_filter(entity_type, entity_id)
+        folders = set()
+
+        scene_data = self.stash.call_GQL(
+            """query FastScanEntityScenes($sf: SceneFilterType, $f: FindFilterType) {
+              findScenes(scene_filter: $sf, filter: $f) {
+                scenes { files { path } }
+              }
+            }""",
+            {"sf": entity_filter, "f": {"per_page": -1}},
+        )
+        for scene in scene_data.get("findScenes", {}).get("scenes", []):
+            for f in scene.get("files", []):
+                folders.add(self._parent_folder(f["path"]))
+
+        image_data = self.stash.call_GQL(
+            """query FastScanEntityImages($imf: ImageFilterType, $f: FindFilterType) {
+              findImages(image_filter: $imf, filter: $f) {
+                images {
+                  visual_files {
+                    ... on ImageFile { path }
+                    ... on VideoFile { path }
+                  }
+                }
+              }
+            }""",
+            {"imf": entity_filter, "f": {"per_page": -1}},
+        )
+        for image in image_data.get("findImages", {}).get("images", []):
+            for f in image.get("visual_files", []):
+                if f.get("path"):
+                    folders.add(self._parent_folder(f["path"]))
+
+        gallery_data = self.stash.call_GQL(
+            """query FastScanEntityGalleries($gf: GalleryFilterType, $f: FindFilterType) {
+              findGalleries(gallery_filter: $gf, filter: $f) {
+                galleries {
+                  folder { path }
+                  files { path }
+                }
+              }
+            }""",
+            {"gf": entity_filter, "f": {"per_page": -1}},
+        )
+        for gallery in gallery_data.get("findGalleries", {}).get("galleries", []):
+            folder = gallery.get("folder")
+            if folder and folder.get("path"):
+                folders.add(folder["path"])
+            for f in gallery.get("files", []):
+                folders.add(self._parent_folder(f["path"]))
+
+        folders.discard(None)
+        folders.discard("")
+        return self.collapse_to_minimal_folders(folders)
+
+    @staticmethod
+    def _parent_folder(path):
+        normalised = path.replace("\\", "/")
+        slash = normalised.rfind("/")
+        return normalised[:slash] if slash > 0 else normalised
+
+    @staticmethod
+    def collapse_to_minimal_folders(folders):
+        """Drops any folder that's a subdirectory of another folder already
+        in the set. Stash matches `paths` with a `LIKE 'folder/%'` prefix,
+        so a parent folder already covers every descendant — passing both
+        is redundant. More importantly, each extra path adds one more
+        nested `OR (...)` to Stash's generated SQL; a few dozen paths is
+        enough to blow SQLite's parser stack ("parser stack overflow"), so
+        collapsing here isn't just tidiness, it avoids that failure.
+        """
+        ordered = sorted({f.rstrip("/") for f in folders if f})
+        minimal = []
+        for folder in ordered:
+            if minimal and (folder == minimal[-1] or folder.startswith(minimal[-1] + "/")):
+                continue
+            minimal.append(folder)
+        return minimal
+
+    def set_custom_field(self, entity_type, entity_id, field_name, value):
+        """Sets a single custom field (leaving all other custom fields
+        untouched) on a performer or tag.
+        """
+        mutation, id_field = (
+            ("performerUpdate", "PerformerUpdateInput")
+            if entity_type == "performer"
+            else ("tagUpdate", "TagUpdateInput")
+        )
+        data = self.stash.call_GQL(
+            f"""mutation FastScanSetCustomField($input: {id_field}!) {{
+              {mutation}(input: $input) {{ id }}
+            }}""",
+            {
+                "input": {
+                    "id": entity_id,
+                    "custom_fields": {"partial": {field_name: value}},
+                }
+            },
+        )
+        return data.get(mutation)
 
 
 if __name__ == "__main__":

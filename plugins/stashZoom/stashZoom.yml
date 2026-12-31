@@ -1,14 +1,17 @@
 name: Stash Zoom
-description: Add a zoom and pan feature to the scene viewer in Stash.
-version: 1.0
+# requires: CommunityScriptsUILibrary
+description: Adds zoom and pan (X/Y offset, wider scale range, presets, per-scene save) to the scene player's video filters.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/stashZoom
 ui:
+  requires:
+    - CommunityScriptsUILibrary
   javascript:
     - stashZoom.js
   css:
     - stashZoom.css
-    
 settings:
   persistent:
     displayName: Persist Filters
+    description: 'Zoom presets as a JSON array, e.g. [{"name": "Left", "x": "23%", "y": "0%", "scale": "100%"}].'
     type: STRING
-

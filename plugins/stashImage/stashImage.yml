@@ -1,12 +1,9 @@
 name: Stash Image
-description: Adds a button to the navigation bar which opens a small window for writing notes to your browser's local storage.
-version: 1.0
+description: Makes the image lightbox less touchy - small clicks no longer change or close the image, and the footer link opens in a new tab.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/stashImage
 ui:
   javascript:
     - stashImage.js
   css:
     - stashImage.css
-  requires:
-    - forbiddenConfig
-    
-

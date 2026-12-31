@@ -1,11 +1,7 @@
 name: Folder Browser
-description: >-
-  Adds a "Folders" item to the main nav bar leading to a page for navigating
-  your library by folder, like a file explorer - browse into subfolders and
-  see the scenes directly inside each one, rendered the same way as the
-  native Scenes page.
-version: 1.0
-
+description: Adds a "Folders" page to the main nav bar for browsing your library by folder, showing the scenes, images and galleries inside each one with Stash's native cards.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/folderBrowser
 ui:
   javascript:
     - folderBrowser.js

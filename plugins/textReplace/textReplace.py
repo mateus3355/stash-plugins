@@ -1,12 +1,20 @@
-import sys
+try:  # PythonDepManager (CommunityScripts) if importable, else Stash's Python env
+    from PythonDepManager import ensure_import
+
+    ensure_import("stashapi:stashapp-tools>=0.2.58")
+except ImportError:
+    pass
+
+import csv
 import json
 import os
 import re
-import csv
+import sys
 import time
 
-import log
-from stash_interface import StashInterface
+import stashapi.log as log
+from stashapi.stashapp import StashInterface
+
 from stash_db import StashDB, ENTITIES
 
 PLUGIN_ID = "textReplace"
@@ -14,13 +22,13 @@ PLUGIN_ID = "textReplace"
 
 def main():
     json_input = json.loads(sys.stdin.read())
-    mode = json_input["args"]["mode"]  # "preview" or "apply"
+    mode = (json_input.get("args") or {}).get("mode")  # "preview" or "apply"
     server_connection = json_input["server_connection"]
     plugin_dir = server_connection.get("PluginDir") or os.path.dirname(os.path.abspath(__file__))
     dry_run = mode != "apply"
 
     stash = StashInterface(server_connection)
-    settings = stash.get_plugin_settings(PLUGIN_ID)
+    settings = stash.find_plugin_config(PLUGIN_ID)
     find_text = get_str_setting(settings, "findText")
     replace_text = get_str_setting(settings, "replaceText")
     case_sensitive = get_bool_setting(settings, "caseSensitive", True)
@@ -29,13 +37,11 @@ def main():
     if not find_text:
         msg = "Find Text setting is empty. Set it under Settings > Plugins > Plugins > Text Replace, then run again."
         log.error(msg)
-        print(json.dumps({"output": f"error: {msg}"}))
-        return
+        log.exit(err=msg)
 
     if (find_text == replace_text) if case_sensitive else (find_text.lower() == replace_text.lower()):
         log.warning("Find Text and Replace Text are the same - nothing to do.")
-        print(json.dumps({"output": "ok - nothing to do"}))
-        return
+        log.exit("ok - nothing to do")
 
     log.info(f"Running {'in preview mode (read-only)' if dry_run else 'with writes enabled'} via Stash's querySQL/execSQL.")
     db = StashDB(stash, read_only=dry_run)
@@ -82,7 +88,7 @@ def main():
         summary += f" Report: {report_path}"
     log.info(summary)
 
-    print(json.dumps({"output": summary}))
+    log.exit(summary)
 
 
 # ---------------------------------------------------------------------------

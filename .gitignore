@@ -3,3 +3,7 @@
 # build_site.sh and clobbers Stash's own tracking manifest on update.
 plugins/*/manifest
 stash.log
+# Python / Node caches
+__pycache__/
+*.pyc
+node_modules/

@@ -12,7 +12,21 @@ GraphQL queries, except the bulk Edit/Delete actions described below, which
 use the same mutations the native bulk-selection toolbar uses.
 
 **`folderBrowser.js` is a compiled bundle, not hand-written** - see
-`build/README.md` for the source and how to rebuild it.
+[`plugins-src/folderBrowser/README.md`](../../plugins-src/folderBrowser/README.md) for the source and how to rebuild it.
+
+## Requirements
+
+- A Stash version with `PluginApi.patch` / `register.route` / `hooks.useLightbox`. The bundle
+  compiles in Stash's own UI components, so rebuild it after a major Stash UI update
+  (see [`plugins-src/folderBrowser`](../../plugins-src/folderBrowser/README.md)).
+
+## Installation
+
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in Settings → Plugins → Available Plugins, then install "Folder Browser".
+
+## Settings
+
+None.
 
 ## How it works
 
@@ -134,10 +148,10 @@ own bundle, so the components it needs are always present regardless of
 what else has loaded that session.
 
 This plugin does the same thing, but against **the Stash checkout this
-plugin was built from** (see `build/README.md`) rather than a separately
+plugin was built from** (see [`plugins-src/folderBrowser/README.md`](../../plugins-src/folderBrowser/README.md)) rather than a separately
 vendored/pinned copy, since staying in sync with whatever Stash version is
 actually deployed matters more here than it does for stash-tv's
-standalone app. `build/vite.config.ts` imports `SceneCardGrid`/
+standalone app. `plugins-src/folderBrowser/vite.config.ts` imports `SceneCardGrid`/
 `ImageCardGrid`/`GalleryCardGrid`/`Pagination`/`TagIDSelect` (and whatever
 they themselves pull in - `SceneCard`, `GridCard`, `RatingBanner`,
 `StudioOverlay`, the whole dependency graph) straight from `ui/v2.5/src` and

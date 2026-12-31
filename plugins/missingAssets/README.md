@@ -1,99 +1,74 @@
 # Missing Assets
 
-Three plugin tasks (Settings → Tasks → Plugin Tasks), no nav bar item or
-custom page - just tags.
+Tags scenes that are missing a generated asset under a **Missing Assets** parent tag,
+with one child tag per missing-asset type. Task-only: no nav item or custom page.
 
-- **Scan and Tag** - scans every scene in your library and tags each one
-  found missing something under a **Missing Assets** parent tag, with one
-  child tag per missing-asset type:
-  - **Missing Cover** - no cover image set for the scene at all.
-  - **Missing Phash** - no perceptual hash fingerprint (duplicate detection
-    can't compare this scene against others without one).
-  - **Missing Sprite** - the hover-scrub thumbnail sprite hasn't been
-    generated.
-  - **Missing Scene Preview** - the scene's own hover-preview video hasn't
-    been generated.
-  - **Missing Marker Preview** - at least one of the scene's markers is
-    missing its own preview video/image/screenshot.
-  - **No Markers** - the scene has no scene markers at all.
-  - **No Fingerprint** - the scene has no checksum/oshash of whatever type
-    your server names generated files after, so sprite/preview/
-    marker-preview can't be looked up on disk for it at all (cover and
-    phash are unaffected - those come straight from the database).
+## Requirements
 
-  Creates the tags first if they don't already exist. Re-running keeps
-  every tag's membership in sync - a scene that no longer qualifies (its
-  preview got generated since the last run, say) has the tag taken back
-  off, not just left stale - so you can tag, fix some, re-scan, and watch
-  the counts shrink. Once tagged, use Stash's own Tags page (or the Scenes
-  page, filtered by tag) to browse, select, and bulk-generate whatever each
-  child tag is missing - this plugin only finds and labels them, it doesn't
-  generate anything itself.
-- **Create Tags** - creates the parent and child tags on their own,
-  without scanning or tagging anything yet.
-- **Remove Tags** - removes every tag this plugin created (untagging every
-  scene first), including the parent. Leaves everything else in your
-  library untouched.
+- `stashapp-tools` (stashapi) in the Python environment Stash runs plugins with (`requirements.txt`).
+  If the CommunityScripts **PythonDepManager** plugin can be imported, it installs it automatically.
+- Runs on the Stash server itself, because it reads the generated-content folder directly.
 
-## Disabling individual types (Settings → Plugins → Missing Assets)
+## Installation
 
-Every type above is tracked by default. Each one has its own **Disable
-<type>** checkbox (e.g. "Disable Missing Sprite") - check it to stop
-**Scan and Tag** scanning for and tagging that one type entirely. A
-disabled type's existing tag and whatever it's already applied to are left
-exactly as they are - disabling only pauses further scanning/syncing for
-it, it doesn't untag or delete anything. Re-enable it (uncheck the box) and
-the next **Scan and Tag** picks it back up, bringing it back in sync.
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in
+Settings → Plugins → Available Plugins, then install "Missing Assets".
 
-These checkboxes show unchecked by default even though every type starts
-out enabled - that's Stash's own Settings UI (an unset checkbox always
-renders unchecked), not this plugin disabling anything on its own; nothing
-is actually off until you explicitly check one.
+## Usage
+
+Run the tasks from Settings → Tasks → Plugin Tasks. Then browse, select and bulk-generate
+from the Tags page, or from the Scenes page filtered by tag. This plugin only finds and labels
+scenes; it doesn't generate anything itself.
+
+Child tags:
+
+| Tag | Meaning |
+|---|---|
+| Missing Cover | No cover image set for the scene. |
+| Missing Phash | No perceptual hash fingerprint, so duplicate detection can't compare the scene. |
+| Missing Sprite | The hover-scrub thumbnail sprite hasn't been generated. |
+| Missing Scene Preview | The scene's hover-preview video hasn't been generated. |
+| Missing Marker Preview | At least one marker is missing its preview video, image or screenshot. |
+| No Markers | The scene has no markers at all. |
+| No Fingerprint | No checksum/oshash of the server's naming algorithm, so sprite, preview and marker preview can't be looked up on disk. |
+
+## Settings
+
+Every type is tracked by default. Each **Disable &lt;type&gt;** checkbox stops **Scan and Tag**
+from scanning and syncing that type. Disabling doesn't untag or delete anything: the type's
+existing tag and its scenes are left as they are. Re-enabling picks the type up again on the
+next scan. The boxes render unchecked by default; that is Stash's settings UI for unset values,
+not the plugin turning anything off.
+
+| Setting | Type | Default | Description |
+|---|---|---|---|
+| `disableCover` | BOOLEAN | off | Stop tracking Missing Cover. |
+| `disablePhash` | BOOLEAN | off | Stop tracking Missing Phash. |
+| `disableSprite` | BOOLEAN | off | Stop tracking Missing Sprite. |
+| `disablePreview` | BOOLEAN | off | Stop tracking Missing Scene Preview. |
+| `disableMarkerPreview` | BOOLEAN | off | Stop tracking Missing Marker Preview. |
+| `disableNoMarkers` | BOOLEAN | off | Stop tracking No Markers. |
+| `disableNoFingerprint` | BOOLEAN | off | Stop tracking No Fingerprint. |
+
+## Tasks
+
+- **Scan and Tag** scans every scene and tags each one under the matching child tag. It creates
+  the tags first if needed. Re-running keeps membership in sync: a scene that no longer
+  qualifies (for example, its preview was generated since) gets the tag removed.
+- **Create Tags** creates the parent and child tags without scanning.
+- **Remove Tags** untags every scene, then deletes every tag this plugin created, including
+  the parent. Nothing else is touched.
 
 ## How it works
 
-- **Cover and phash are checked against the database itself**, via Stash's
-  own native `is_missing` scene filter (`cover`/`phash`) - both are real
-  database columns/rows (`scenes.cover_blob`, the `fingerprints` table), so
-  the database already knows the full list without walking every scene.
-- **Scrubber sprite, scene preview, and marker previews are plain generated
-  files** - Stash doesn't track their existence anywhere; `scene.paths.*`
-  always builds a URL for them regardless of whether the file is actually
-  there, and the route just 404s if it's missing when something requests
-  it. The only way to know ahead of time is to check the filesystem
-  directly, the same way this fork's Subtitle Markers plugin reads
-  subtitle files directly rather than going through the API for them.
-  Generated files are named after the scene's own hash (whichever one your
-  server is configured to name them after - MD5 checksum or oshash,
-  `Settings → Library → Generated file naming`) - read off the scene's
-  *primary file's* own fingerprints (`Scene.checksum`/`.oshash` no longer
-  exist on the GraphQL schema, despite still being in its raw `.graphql`
-  source), not round-tripped through a second lookup. This plugin builds
-  the exact same path Stash's own generator would have written to
-  (`<generatedPath>/vtt/<hash>_sprite.jpg`,
-  `<generatedPath>/screenshots/<hash>.mp4`,
-  `<generatedPath>/markers/<hash>/<seconds>.jpg`, with `<seconds>`
-  truncated toward zero, exactly like Stash's own marker generator does).
-  A scene with no fingerprint of the active algorithm at all can't be
-  checked this way, and gets its own "No Fingerprint" tag instead of
-  silently being skipped.
-- **Tagging is done in bulk** (`bulkSceneUpdate`), a handful of GraphQL
-  calls total regardless of library size - not one mutation per scene.
-- **Runs as a tracked background job** (`runPluginTask`, the same as any
-  other plugin task) - progress and a final summary go to Settings → Logs,
-  the same as this fork's other task-only plugins (e.g. List Error Files).
-
-## Parts
-
-- **`missingAssets.py`** - the task itself: paging through every scene via
-  Stash's GraphQL API, checking the filesystem directly for whatever isn't
-  tracked in the database, and creating/syncing the tags. Requires
-  `requests` to be installed for the Python interpreter Stash uses to run
-  plugins, and runs on the Stash server itself (the only place that can
-  read its own generated-content folder directly).
-- **`stash_interface.py`** - the small GraphQL client the task uses
-  (configuration, this plugin's own settings, tag CRUD, scene paging, bulk
-  tag updates).
-
-No UI/JavaScript at all - everything here is a plain Python task, the same
-shape as List Error Files.
+- **Cover and phash** come from the database, through Stash's native `is_missing` scene filter.
+  Both are real columns/rows, so no scene walk is needed.
+- **Sprites, scene previews and marker previews** are plain generated files that Stash doesn't
+  track, so the plugin checks the filesystem directly. Stash's generator names them after the
+  primary file's hash: MD5 or oshash, per Settings → Library → Generated file naming. The plugin
+  builds the same paths:
+  - `<generatedPath>/vtt/<hash>_sprite.jpg`
+  - `<generatedPath>/screenshots/<hash>.mp4`
+  - `<generatedPath>/markers/<hash>/<seconds>.jpg`, with seconds truncated like Stash's own generator does
+- **Tagging is done in bulk** (`bulkSceneUpdate`): a handful of calls regardless of library size.
+- Runs as a tracked background job. Progress and the summary go to Settings → Logs.

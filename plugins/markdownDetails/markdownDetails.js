@@ -1,14 +1,8 @@
-// console.log("[markdownDetails] script loading…");
-
 (function () {
   "use strict";
 
-  if (window.__markdownDetailsPatched) {
-    // console.log("[markdownDetails] already patched, skipping");
-    return;
-  }
+  if (window.__markdownDetailsPatched) return;
   window.__markdownDetailsPatched = true;
-//   console.log("[markdownDetails] initialising");
 
   const PluginApi = window.PluginApi;
 
@@ -127,34 +121,6 @@
     '[data-field="synopsis"] textarea',
   ];
 
-  // ── Diagnostics ──────────────────────────────────────────────────────────────
-
-  function dumpPageState() {
-    // Show all data-field elements present right now
-    const fields = Array.from(document.querySelectorAll("[data-field]"))
-      .map(function (el) { return el.getAttribute("data-field"); });
-    // console.log("[markdownDetails] DIAG: data-field elements on page:", fields.length ? fields : "(none)");
-
-    // Show all textareas
-    const textareas = Array.from(document.querySelectorAll("textarea"))
-      .map(function (el) {
-        return {
-          id: el.id,
-          name: el.name,
-          className: el.className,
-          dataField: el.closest("[data-field]")
-            ? el.closest("[data-field]").getAttribute("data-field")
-            : "n/a",
-        };
-      });
-    // console.log("[markdownDetails] DIAG: textareas on page:", textareas.length ? textareas : "(none)");
-
-    // Show detail-item elements
-    const detailItems = Array.from(document.querySelectorAll(".detail-item"))
-      .map(function (el) { return el.className; });
-    // console.log("[markdownDetails] DIAG: .detail-item classes:", detailItems.length ? detailItems : "(none)");
-  }
-
   // ── View mode ─────────────────────────────────────────────────────────────────
 
   function renderDetailElement(el) {
@@ -162,16 +128,12 @@
     el.dataset.mdDetailRendered = "1";
 
     const raw = el.textContent ?? "";
-    if (!raw.trim()) {
-    //   console.log("[markdownDetails] view: element empty, skipping", el);
-      return;
-    }
+    if (!raw.trim()) return;
 
     if (isHtml(raw)) {
       // The element is a <span> (DetailItem) or <p> (scene/gallery/image) –
       // neither can legally contain block-level HTML like <p>, <ul>, <ol>.
       // Hide the original and insert a <div> sibling with the rendered content.
-    //   console.log("[markdownDetails] view: rendering HTML alongside", el.className);
       el.style.display = "none";
       const div = document.createElement("div");
       div.className = "md-details-view";
@@ -179,7 +141,6 @@
       linkifyNode(div);
       el.parentNode.insertBefore(div, el.nextSibling);
     } else {
-    //   console.log("[markdownDetails] view: plain-text in", el.className, "→ no change");
       el.classList.add("md-details-plain");
       linkifyNode(el);
     }
@@ -187,11 +148,7 @@
 
   function processViewElements() {
     VIEW_SELECTORS.forEach(function (sel) {
-      const matches = document.querySelectorAll(sel);
-      if (matches.length) {
-        // console.log("[markdownDetails] view: found", matches.length, "element(s) for:", sel);
-        matches.forEach(renderDetailElement);
-      }
+      document.querySelectorAll(sel).forEach(renderDetailElement);
     });
   }
 
@@ -230,11 +187,6 @@
       return;
     }
 
-    const fieldName = textarea.closest("[data-field]")
-      ? textarea.closest("[data-field]").getAttribute("data-field")
-      : "unknown";
-
-    // console.log("[markdownDetails] edit: injecting Quill for field='" + fieldName + "'", textarea);
     textarea.dataset.quillInjected = "1";
 
     textarea.style.cssText =
@@ -253,7 +205,6 @@
     function syncToTextarea() {
       const html =
         quill.root.innerHTML === "<p><br></p>" ? "" : quill.root.innerHTML;
-    //   console.log("[markdownDetails] edit: syncing to textarea, html.length =", html.length);
       setReactTextareaValue(textarea, html);
     }
 
@@ -273,7 +224,6 @@
     }
 
     const initial = textarea.value ?? "";
-    // console.log("[markdownDetails] edit: initial value length =", initial.length, ", isHtml =", isHtml(initial));
 
     if (initial.trim()) {
       if (isHtml(initial)) {
@@ -308,23 +258,12 @@
       }
     });
 
-    // console.log("[markdownDetails] edit: Quill injected ✓ for field='" + fieldName + "'");
   }
 
   function processEditElements() {
-    let found = 0;
     EDIT_SELECTORS.forEach(function (sel) {
-      const matches = document.querySelectorAll(sel);
-      if (matches.length) {
-        // console.log("[markdownDetails] edit: found", matches.length, "textarea(s) for:", sel);
-        found += matches.length;
-        matches.forEach(injectQuillEditor);
-      }
+      document.querySelectorAll(sel).forEach(injectQuillEditor);
     });
-    if (!found) {
-      // Dump page state so we can see what IS in the DOM
-      dumpPageState();
-    }
   }
 
   // ── DOM observation ───────────────────────────────────────────────────────────
@@ -342,14 +281,11 @@
   });
 
   observer.observe(document.body, { childList: true, subtree: true });
-//   console.log("[markdownDetails] MutationObserver active");
 
   // ── SPA navigation ────────────────────────────────────────────────────────────
 
   PluginApi.Event.addEventListener("stash:location", function (e) {
-    // console.log("[markdownDetails] stash:location →", e.detail?.data?.location?.pathname ?? e.detail);
     setTimeout(function () {
-    //   console.log("[markdownDetails] post-navigation scan");
       processViewElements();
       processEditElements();
     }, 500);
@@ -357,8 +293,6 @@
 
   // ── Initial run ───────────────────────────────────────────────────────────────
 
-//   console.log("[markdownDetails] initial scan");
   processViewElements();
   processEditElements();
-//   console.log("[markdownDetails] ready");
 })();

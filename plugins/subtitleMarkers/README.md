@@ -18,6 +18,24 @@ dialogue, a safe word, a specific phrase) into something you can jump
 straight to - or, with markers on, filter/browse like any other marker -
 without watching the whole thing or editing scenes by hand one at a time.
 
+## Requirements
+
+- Stash with `SceneQueue.fromSceneIDTimeList` / the `qt=` queue URL parameter (the
+  "play all matches as a queue" links). That API is in the `mateus3355/stash` fork
+  (branch `wip/devcontainer-2026-12-20`), not stock Stash; on stock Stash the queue loses
+  its per-match start times.
+- Python: `stashapp-tools` (`requirements.txt`) in the interpreter Stash runs plugins
+  with. Uses [PythonDepManager](https://github.com/stashapp/CommunityScripts/tree/main/plugins/PythonDepManager)
+  if it is importable.
+
+## Installation
+
+Add the source `https://mateus3355.github.io/stash-plugins/main/index.yml` in Settings → Plugins → Available Plugins, then install "Subtitle Markers".
+
+## Settings
+
+None - everything is chosen on the plugin page.
+
 ## How it works
 
 - **Folder picking is Stash's own real `FolderSelect` component** (the same
@@ -127,7 +145,7 @@ without watching the whole thing or editing scenes by hand one at a time.
 
 ## Two parts
 
-- **UI** (`subtitleMarkers.js`, compiled - see `build/README.md`): the form
+- **UI** (`subtitleMarkers.js`, compiled - see [`plugins-src/subtitleMarkers/README.md`](../../plugins-src/subtitleMarkers/README.md)): the form
   (folder, search text, the "also create markers" switch, tag, title) and
   the results list / job-progress display, using Stash's real `FolderSelect`
   and `TagIDSelect` components, not look-alikes.
@@ -136,8 +154,8 @@ without watching the whole thing or editing scenes by hand one at a time.
   just collecting matches or also creating markers via Stash's GraphQL API.
   This runs on the Stash server itself (same as any other Python plugin
   task), since reading arbitrary files off disk isn't something a
-  browser-side plugin can do - only the server can. Requires `requests` to
-  be installed for the Python interpreter Stash uses to run plugins. Search
+  browser-side plugin can do - only the server can. Requires `stashapp-tools`
+  (see Requirements). Search
   mode is invoked via `runPluginOperation` (runs immediately, returns its
   result directly) rather than `runPluginTask` (a tracked background job,
   used for marker creation) - a background job's result isn't retrievable

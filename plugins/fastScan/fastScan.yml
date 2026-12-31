@@ -1,13 +1,12 @@
 name: Fast Scan
-description: Adds a "Fast Scan" button to performer and tag detail pages. Determines the entity's folder by analysing its first videos, then triggers a targeted metadata scan of that folder.
-version: 1.0
-
+description: Adds a "Fast Scan" button to performer and tag pages that runs Scan, Generate and Auto Tag on just the folders backing that entity's content.
+version: 1.1.0
+url: https://github.com/mateus3355/stash-plugins/tree/main/plugins/fastScan
 ui:
   javascript:
     - fastScan.js
   css:
     - fastScan.css
-
 exec:
   - python
   - "{pluginDir}/fastScan.py"

@@ -1,9 +1,16 @@
-import sys
+try:  # PythonDepManager (CommunityScripts) if importable, else Stash's Python env
+    from PythonDepManager import ensure_import
+
+    ensure_import("stashapi:stashapp-tools>=0.2.58")
+except ImportError:
+    pass
+
 import json
 import os
+import sys
 
-import log
-from stash_interface import StashInterface
+import stashapi.log as log
+from stashapi.stashapp import StashInterface
 
 # Kept well under any reasonable request/timeout limit, and - more
 # importantly - moveFiles runs as a single database transaction: if one
@@ -14,11 +21,38 @@ CHUNK_SIZE = 50
 PLUGIN_ID = "moveFile"
 
 
+class MoveFileAPI:
+    """The few GraphQL calls Move File's Python side makes, on top of stashapi."""
+
+    def __init__(self, stash):
+        self.stash = stash
+
+    def get_plugin_settings(self, plugin_id):
+        return self.stash.find_plugin_config(plugin_id)
+
+    def get_library_paths(self):
+        data = self.stash.call_GQL("query MoveFileLibraryPaths { configuration { general { stashes { path } } } }")
+        stashes = (data.get("configuration") or {}).get("general", {}).get("stashes") or []
+        return [s["path"] for s in stashes]
+
+    def move_files(self, file_ids, destination_folder):
+        return self.stash.move_files({"ids": file_ids, "destination_folder": destination_folder})
+
+    def auto_tag(self, paths):
+        # performers/studios/tags are match CRITERIA, not just scope - an
+        # omitted list means "don't match against this category" (i.e.
+        # tag nothing), not "match everything". "*" is the documented
+        # wildcard for "all", and is exactly what the native Auto Tag
+        # button always sends alongside paths.
+        result = self.stash.metadata_autotag(paths=paths, performers=["*"], studios=["*"], tags=["*"])
+        return result["metadataAutoTag"]
+
+
 def main():
     json_input = json.loads(sys.stdin.read())
-    args = json_input["args"]
-    mode = args["mode"]
-    stash = StashInterface(json_input["server_connection"])
+    args = json_input.get("args") or {}
+    mode = args.get("mode")
+    stash = MoveFileAPI(StashInterface(json_input["server_connection"]))
 
     if mode == "move_files":
         move_files(stash, args)
@@ -26,8 +60,9 @@ def main():
         clean_empty_folders(stash, args)
     else:
         log.error(f"Unknown mode: {mode}")
+        log.exit(err=f"unknown mode: {mode}")
 
-    print(json.dumps({"output": "ok"}))
+    log.exit("ok")
 
 
 def get_bool_setting(settings, key, default):
